@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kinex Art // AI Air-Draw Workspace</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='%2306B6D4'/><stop offset='100%' stop-color='%237C3AED'/></linearGradient></defs><path stroke='url(%23g)' stroke-width='12' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M25 15 V 85 M25 50 L 75 15 M25 50 L 75 85'/></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-base: #050816;
+            --accent-cyan: #06B6D4;
+            --accent-purple: #7C3AED;
+            --accent-pink: #EC4899;
+            --text-primary: #F8FAFC;
+            --text-muted: #94A3B8;
+            --glass: rgba(15, 23, 42, 0.45);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --font-display: 'Space Grotesk', sans-serif;
+            --font-sans: 'Inter', sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            overflow-x: hidden;
+            height: 100%;
+        }
+
+        /* --- NOISE & AURORA GRAPHICS --- */
+        .bg-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: -1; pointer-events: none; overflow: hidden;
+        }
+        .noise {
+            position: absolute; width: 100%; height: 100%;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' /%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            opacity: 0.03; mix-blend-mode: overlay;
+        }
+        .aurora {
+            position: absolute; width: 600px; height: 600px;
+            background: radial-gradient(circle, rgba(124, 58, 237, 0.12) 0%, rgba(6, 182, 212, 0) 70%);
+            top: -200px; left: -200px; filter: blur(100px);
+        }
+
+        /* --- PRELOADER ANIMATION --- */
+        #preloader {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg-base); z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+            transition: opacity 0.8s cubic-bezier(0.76, 0, 0.24, 1);
+        }
+        .preloader-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+        }
+        #preloader.loaded {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .preloader-logo {
+            width: 80px;            
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.95); }
+        }
+        .preloader-logo path {
+            stroke-dasharray: 180; /* Approximate length of the path */
+            stroke-dashoffset: 180;
+            animation: draw-in 2s cubic-bezier(0.5, 0, 0.5, 1) forwards;
+        }
+        @keyframes draw-in {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+        @keyframes pulse-subtle {
+            50% { opacity: 0.7; }
+        }
+        .loading-dots {
+            display: flex;
+            gap: 12px;
+        }
+        .loading-dots .dot {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            animation: dot-pulse 1.4s infinite ease-in-out both;
+        }
+        .loading-dots .dot:nth-child(1) { animation-delay: -0.32s; }
+        .loading-dots .dot:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes dot-pulse {
+            0%, 80%, 100% {
+                transform: scale(0);
+            } 40% {
+                transform: scale(1.0);
+            }
+        }
+
+        /* --- INSTRUCTION MODAL --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5, 8, 22, 0.7);
+            backdrop-filter: blur(15px);
+            z-index: 5000;
+            display: flex; justify-content: center; align-items: center;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+        .modal-overlay.visible {
+            opacity: 1; pointer-events: all;
+        }
+        .modal-content {
+            background: rgba(15, 23, 42, 0.6); /* Slightly more opaque for readability */
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 32px 40px;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            width: 90%;
+            max-width: 700px;
+            text-align: center;
+            transform: scale(0.7);
+            transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); /* Bouncy transition */
+        }
+        .modal-overlay.visible .modal-content {
+            transform: scale(1); /* Final state */
+        }
+        .modal-content h2 {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            margin-bottom: 12px;
+        }
+        .modal-content > p {
+            color: var(--text-muted);
+            margin-bottom: 32px;
+        }
+        .instructions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 24px;
+            margin-bottom: 40px;
+        }
+        @media (min-width: 600px) {
+            .instructions-grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }
+        }
+        .instruction-item {
+            display: flex; flex-direction: column; align-items: center; gap: 8px;
+            opacity: 0; /* Initially hidden for animation */
+            transform: translateY(20px);
+        }
+        .modal-overlay.visible .instruction-item {
+            animation: item-fade-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        /* Staggered animation delay for each item */
+        .modal-overlay.visible .instruction-item:nth-child(1) { animation-delay: 0.2s; }
+        .modal-overlay.visible .instruction-item:nth-child(2) { animation-delay: 0.3s; }
+        .modal-overlay.visible .instruction-item:nth-child(3) { animation-delay: 0.4s; }
+        .modal-overlay.visible .instruction-item:nth-child(4) { animation-delay: 0.5s; }
+        @keyframes item-fade-in {
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .instruction-item .emoji {
+            font-size: 3.5rem;
+            line-height: 1;
+            display: inline-block; /* Required for transform animations */
+        }
+        /* Animation Keyframes */
+        @keyframes draw-gesture { 50% { transform: translateY(-8px); } }
+        @keyframes erase-gesture { 50% { transform: translateY(-8px); } }
+        @keyframes grab-gesture { 50% { transform: scale(0.9); } }
+        /* Applying animations to specific emoji containers */
+        .instruction-item:nth-child(1) .emoji {
+            animation: draw-gesture 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1);
+        }
+        .instruction-item:nth-child(2) .emoji {
+            animation: erase-gesture 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1);
+        }
+        .instruction-item:nth-child(3) .emoji {
+            animation: grab-gesture 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1);
+        }
+        .instruction-item h3 { font-size: 1rem; font-weight: 500; color: var(--text-primary); }
+        .instruction-item p { font-size: 0.85rem; color: var(--text-muted); }
+
+        /* --- PREMIUM APPARATUS UI & GLASS BUTTONS --- */
+        .btn {
+            padding: 14px 32px; border-radius: 100px; font-family: var(--font-sans);
+            font-size: 0.95rem; font-weight: 500; cursor: pointer; border: none;
+            display: inline-flex; align-items: center; justify-content: center;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); text-decoration: none;
+            position: relative; overflow: hidden;
+        }
+        .btn-primary {
+            color: #fff; background: linear-gradient(135deg, var(--accent-purple), #5b21b6);
+            box-shadow: 0 4px 25px rgba(124, 58, 237, 0.3);
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 35px rgba(124, 58, 237, 0.5);
+        }
+        .btn-glass {
+            color: #fff; background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--glass-border); backdrop-filter: blur(12px);
+        }
+        .btn-glass:hover {
+            background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        /* --- LANDING VIEWPORT (SECTION 1) --- */
+        .landing-hero {
+            display: none; /* Replaced by instruction modal */
+            transform: translateY(20px);
+            transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s, opacity 0.8s ease 0.2s;
+        }
+        .hero-badge {
+            background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.2);
+            color: var(--accent-cyan); padding: 6px 18px; border-radius: 100px;
+            font-family: var(--font-display); font-size: 0.85rem; text-transform: uppercase;
+            letter-spacing: 0.05em; margin-bottom: 24px;
+        }
+        .hero-title {
+            font-family: var(--font-display); font-size: clamp(2.5rem, 7vw, 5rem);
+            line-height: 1.1; font-weight: 700; max-width: 950px; margin-bottom: 24px;
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple), var(--accent-pink));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .hero-subtitle {
+            color: var(--text-muted); font-size: clamp(1rem, 2.5vw, 1.25rem);
+            max-width: 650px; line-height: 1.6; margin-bottom: 40px;
+        }
+        .hero-actions { display: flex; gap: 16px; }
+
+        /* --- LIVE WORKSPACE VIEWPORT (SECTION 2) --- */
+        .workspace-arena {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 20; background: #02040a; display: flex;
+            transform: translateY(100%); opacity: 0; pointer-events: none;
+            transition: transform 0.8s cubic-bezier(0.76, 0, 0.24, 1), opacity 0.8s ease;
+        }
+        .workspace-arena.active {
+            transform: translateY(0); opacity: 1; pointer-events: all;
+        }
+
+        /* --- INTERACTIVE CANVAS LAYER --- */
+        #paintCanvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 22;
+        }
+        #landmarkCanvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 23;
+            pointer-events: none; /* Allows clicks to go through to other elements if needed */
+        }
+        #sparkleCanvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 24; pointer-events: none;
+        }
+
+        /* --- FLOATING HARDWARE FEED --- */
+        #webcam {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: cover; /* Cover the entire screen without distortion */
+            transform: scaleX(-1); /* Mirror effect */
+            z-index: 21;
+            background: #000;
+        }
+
+        /* --- SIDE CONTROL INTELLIGENCE DOCK --- */
+        .control-dock {
+            position: absolute; left: 32px; top: 50%; transform: translateY(-50%);
+            z-index: 100; background: rgba(9, 13, 22, 0.65);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border); padding: 24px; border-radius: 24px;
+            display: flex; flex-direction: column; gap: 24px; width: 280px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+        .dock-header h3 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 600; }
+        .status-module { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+        .indicator-dot { width: 8px; height: 8px; background: #ef4444; border-radius: 50%; }
+        .indicator-dot.online { background: #10b981; box-shadow: 0 0 12px #10b981; }
+        .status-text { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        
+        .dock-section { display: flex; flex-direction: column; gap: 8px; }
+        .dock-section label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; }
+        
+        .dock-section input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+        .dock-section input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            border: 3px solid var(--bg-base);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .dock-section input[type="range"]::-moz-range-thumb {
+            width: 14px; height: 14px; background: var(--accent-cyan); border-radius: 50%; cursor: pointer;
+        }
+
+        .color-palette {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap; /* Allow colors to wrap to the next line */
+        }
+        .color-swatch {
+            width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+            border: 2px solid transparent; transition: transform 0.2s;
+        }
+        .color-swatch.active { border-color: #fff; transform: scale(1.15); }
+
+        .btn-dock-reset { background: #ef4444; color: #fff; width: 100%; border-radius: 12px; padding: 12px; }
+        .btn-dock-reset:hover { background: #dc2626; } /* This can be removed if not used elsewhere */
+        .btn-dock-action { width: 100%; border-radius: 12px; padding: 12px; } /* This can be removed if not used elsewhere */
+        .btn-dock-exit { width: 100%; border-radius: 12px; padding: 12px; } /* This can be removed if not used elsewhere */
+
+        /* --- GESTURE GUIDE HUD --- */
+        .gesture-guide {
+            background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border);
+            padding: 12px; border-radius: 12px; font-size: 0.85rem; color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .gesture-guide strong { color: #fff; }
+
+        .background-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .btn-toggle {
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        .btn-toggle.active {
+            color: var(--text-primary);
+            background: var(--accent-cyan);
+            border-color: transparent;
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.5);
+        }
+        #bg-color-palette .color-swatch { width: 28px; height: 28px; }
+
+        /* --- GESTURE GUIDE CONTAINER --- */
+        .gesture-guide-container {
+            position: absolute;
+            top: 32px;
+            right: 32px;
+            z-index: 110;
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            backdrop-filter: blur(20px);
+            transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+            cursor: pointer;
+            overflow: hidden;
+        }
+        .gesture-guide-container.collapsed {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            padding: 0;
+        }
+        .gesture-guide-container.collapsed .gesture-guide {
+            opacity: 0;
+        }
+        .gesture-guide-container::after {
+            content: 'i';
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--text-primary);
+            position: absolute;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            opacity: 0; transition: opacity 0.3s ease;
+        }
+        .gesture-guide-container.collapsed::after { opacity: 1; }
+
+        #modelContainer {
+            width: 100%; height: 200px; background: rgba(0,0,0,0.2); 
+            border-radius: 12px; display: none; margin-top: 8px;
+        }
+        #modelContainer.visible { display: block; }
+
+        /* --- CIRCULAR ACTION BUTTONS --- */
+        .dock-actions {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding-top: 16px;
+            margin-top: 16px;
+            border-top: 1px solid var(--glass-border);
+        }
+        .btn-circular {
+            width: 52px; height: 52px;
+            border-radius: 50%;
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            color: var(--text-muted);
+        }
+        .btn-circular:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            transform: translateY(-3px);
+        }
+        .btn-circular.danger:hover {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+        }
+        .btn-circular svg { width: 24px; height: 24px; }
+
+        /* --- TOOLTIP --- */
+        #tooltip {
+            position: absolute; background: var(--bg-base); color: var(--text-primary);
+            padding: 6px 12px; border-radius: 6px; font-size: 0.8rem;
+            z-index: 200; pointer-events: none; opacity: 0;
+            transition: opacity 0.2s, transform 0.2s;
+        }
+
+        /* --- FOOTER CREDIT --- */
+        .footer-credit {
+            position: absolute;
+            bottom: 20px;
+            right: 32px;
+            z-index: 100;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            opacity: 0.6;
+            transition: opacity 0.3s;
+        }
+        .footer-credit:hover { opacity: 1; }
+        .footer-credit a {
+            display: inline-flex; /* Align icon and text */
+            align-items: center;
+            gap: 8px; /* Space between icon and text */
+            color: var(--text-primary);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+        .footer-credit a:hover { color: var(--accent-cyan); }
+        .footer-credit a svg {
+            width: 16px;
+            height: 16px;
+            fill: currentColor; /* Icon color matches text color */
+        }
+
+    </style>
+
+    <!-- Google MediaPipe Tracker SDKs -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+</head>
+<body>
+
+    <!-- PRELOADER SCREEN -->
+    <div id="preloader">
+        <div class="preloader-content">
+            <!-- Reusing the favicon SVG for the logo -->
+            <svg class="preloader-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="logoGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#06B6D4"/><stop offset="100%" stop-color="#7C3AED"/></linearGradient>
+                </defs>
+                <path stroke="url(#logoGradient)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M25 15 V 85 M25 50 L 75 15 M25 50 L 75 85"></path>
+            </svg>
+            <div class="loading-dots">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BACKGROUND GRAPHICS LAYER -->
+    <div class="bg-overlay">
+        <div class="noise"></div>
+        <div class="aurora"></div>
+    </div>
+
+    <!-- INSTRUCTION MODAL -->
+    <div id="instructionModal" class="modal-overlay">
+        <div class="modal-content">
+            <h2>How to Play</h2>
+            <p>Use your hand gestures in front of the camera to control the canvas.</p>
+            <div class="instructions-grid">
+                <div class="instruction-item">
+                    <div class="emoji">☝️</div>
+                    <h3>Draw</h3>
+                    <p>Raise index finger</p>
+                </div>
+                <div class="instruction-item">
+                    <div class="emoji">✌️</div>
+                    <h3>Erase</h3>
+                    <p>Raise index & middle</p>
+                </div>
+                <div class="instruction-item">
+                    <div class="emoji">✊</div>
+                    <h3>Grab & Move</h3>
+                    <p>Make a closed fist</p>
+                </div>
+                <div class="instruction-item">
+                    <div class="emoji">🤏</div>
+                    <h3>Zoom</h3>
+                    <p>Pinch thumb & index</p>
+                </div>
+            </div>
+            <button id="startDrawingBtn" class="btn btn-primary">Let's Go!</button>
+        </div>
+    </div>
+
+    <!-- MAIN INTERACTIVE CONTAINER -->
+    <main>
+        
+        <!-- SECTION 1: LUXURY STARTUP HERO LANDING -->
+        <section class="landing-hero" id="landingView">
+            <div class="hero-badge">Spatial Kinematics v2.0</div>
+            <h1 class="hero-title">Draw in Absolute Space Using <span class="gradient-text">Pure AI Gestures</span></h1>
+        </section>
+
+        <!-- SECTION 2: LIVE AIR-DRAW QUANTUM ARENA -->
+        <section class="workspace-arena" id="arenaView">
+            
+            <!-- CONTROL INTERFACE PANEL -->
+            <div class="control-dock">
+                <div class="dock-header">
+                    <h3>Kinex Art Node</h3>
+                    <div class="status-module">
+                        <div class="indicator-dot" id="systemIndicator"></div>
+                        <div class="status-text" id="systemStatus">Configuring Sensors...</div>
+                    </div>
+                </div>
+
+                <div class="dock-section">
+                    <label>Vector Chroma Palette</label>
+                    <div class="color-palette">
+                        <div class="color-swatch active" style="background: #22d3ee;" data-color="#22d3ee"></div> <!-- Bright Cyan -->
+                        <div class="color-swatch" style="background: #c084fc;" data-color="#c084fc"></div> <!-- Bright Purple -->
+                        <div class="color-swatch" style="background: #f472b6;" data-color="#f472b6"></div> <!-- Bright Pink -->
+                        <div class="color-swatch" style="background: #34d399;" data-color="#34d399"></div> <!-- Bright Green -->
+                        <div class="color-swatch" style="background: #fbbf24;" data-color="#fbbf24"></div> <!-- Amber -->
+                        <div class="color-swatch" style="background: #ffffff;" data-color="#ffffff"></div> <!-- White -->
+                        <div class="color-swatch" style="background: #ef4444;" data-color="#ef4444"></div> <!-- Red -->
+                        <div class="color-swatch" style="background: #fb923c;" data-color="#fb923c"></div> <!-- Orange -->
+                        <div class="color-swatch" style="background: #60a5fa;" data-color="#60a5fa"></div> <!-- Blue -->
+                    </div>
+                </div>
+
+                <div class="dock-section">
+                    <label>Workspace Background</label>
+                    <div class="background-controls">
+                        <button id="toggleWebcamBtn" class="btn-toggle active">Video</button>
+                        <div class="color-palette" id="bg-color-palette">
+                            <div class="color-swatch active" style="background: #02040a;" data-color="#02040a"></div>
+                            <div class="color-swatch" style="background: #1e293b;" data-color="#1e293b"></div>
+                            <div class="color-swatch" style="background: #f8fafc;" data-color="#f8fafc"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dock-section">
+                    <label>Vector Density (Brush)</label>
+                    <input type="range" id="brushSizeSlider" min="2" max="50" value="8">
+                </div>
+
+                <div class="dock-section">
+                    <label>Gesture Sensitivity</label>
+                    <input type="range" id="gestureThresholdSlider" min="-0.02" max="0.05" step="0.005" value="0.01">
+                </div>
+
+                <div class="dock-section">
+                    <label>Line Smoothing</label>
+                    <input type="range" id="smoothingSlider" min="0" max="0.95" step="0.05" value="0.5">
+                </div>
+
+                <div class="dock-actions">
+                    <button class="btn-circular" id="downloadCanvasBtn" data-tooltip="Export Drawing">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+                    </button>
+                    <button class="btn-circular danger" id="resetCanvasBtn" data-tooltip="Clear Canvas">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.134-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.067-2.09 1.02-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
+                    </button>
+                    <button class="btn-circular" id="exitArenaBtn" data-tooltip="Disconnect">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" /></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- COMPUTATION CANVAS -->
+            <canvas id="paintCanvas"></canvas>
+            <canvas id="landmarkCanvas"></canvas>
+            <canvas id="sparkleCanvas"></canvas>
+
+            <!-- WEBCAM CORNERSTREAM FEED -->
+            <video id="webcam" autoplay playsinline></video>
+
+            <!-- TOOLTIP ELEMENT -->
+            <div id="tooltip"></div>
+
+            <!-- FOOTER CREDIT -->
+            <div class="footer-credit">
+                Developed by <a href="https://www.linkedin.com/in/ashuk-gupta-1404bb324" target="_blank" rel="noopener noreferrer">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.5 2h-17A1.5 1.5 0 002 3.5v17A1.5 1.5 0 003.5 22h17a1.5 1.5 0 001.5-1.5v-17A1.5 1.5 0 0020.5 2zM8 19H5v-9h3zM6.5 8.25A1.75 1.75 0 118.25 6.5 1.75 1.75 0 016.5 8.25zM19 19h-3v-4.75c0-1.4-1.1-2.5-2.5-2.5S11 12.85 11 14.25V19h-3v-9h2.9v1.3h.04c.42-.78 1.44-1.6 2.81-1.6 3 0 3.59 1.98 3.59 4.58V19z"></path></svg>
+                    Ashuk Gupta
+                </a>
+            </div>
+        </section>
+
+        <!-- GESTURE GUIDE (MOVED OUTSIDE) -->
+        <div id="gestureGuideContainer" class="gesture-guide-container collapsed">
+            <div class="gesture-guide">
+                <strong>Gesture Protocol:</strong><br>
+                ☝️ Index finger up = <strong>Draw</strong><br>
+                ✌️ Index & Middle up = <strong>Erase</strong><br>
+                ✊ Closed Fist = <strong>Grab & Move</strong><br>
+                🤏 Pinch = <strong>Zoom</strong>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- CORE TELEMETRY ENGINE SCRIPT -->
+    <script>
+        const exitArenaBtn = document.getElementById('exitArenaBtn');
+        const landingView = document.getElementById('landingView');
+        const arenaView = document.getElementById('arenaView');
+        
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('paintCanvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const landmarkCanvasElement = document.getElementById('landmarkCanvas');
+        const landmarkCanvasCtx = landmarkCanvasElement.getContext('2d');
+        const sparkleCanvasElement = document.getElementById('sparkleCanvas');
+        const sparkleCtx = sparkleCanvasElement.getContext('2d');
+        const systemIndicator = document.getElementById('systemIndicator');
+        const systemStatus = document.getElementById('systemStatus');
+        const resetCanvasBtn = document.getElementById('resetCanvasBtn');
+        const colorSwatches = document.querySelectorAll('.color-swatch');
+        const brushSizeSlider = document.getElementById('brushSizeSlider');
+        const gestureThresholdSlider = document.getElementById('gestureThresholdSlider');
+        const downloadCanvasBtn = document.getElementById('downloadCanvasBtn');
+        const smoothingSlider = document.getElementById('smoothingSlider');
+        const toggleWebcamBtn = document.getElementById('toggleWebcamBtn');
+        const bgColorSwatches = document.querySelectorAll('#bg-color-palette .color-swatch');
+        const preloader = document.getElementById('preloader');
+        const instructionModal = document.getElementById('instructionModal');
+        const startDrawingBtn = document.getElementById('startDrawingBtn');
+        const gestureGuideContainer = document.getElementById('gestureGuideContainer');
+        const tooltipElement = document.getElementById('tooltip');
+
+        let lastX = null;
+        let lastY = null;
+        let smoothedX = null;
+        let smoothedY = null;
+        let activeColor = '#22d3ee';
+        let activeBrushSize = 8;
+        let gestureThreshold = 0.01; // Default sensitivity
+        let smoothingFactor = 0.5; // Default smoothing
+        let cameraPipeline = null;
+        let isEngineInitialized = false;
+        let landmarkConnectionColor = 'rgba(255, 255, 255, 0.5)';
+        let landmarkPointColor = 'rgba(255, 255, 255, 0.8)';
+        let particles = [];
+        
+        // State management for two hands
+        const handStates = {
+            'Left': { lastX: null, lastY: null, smoothedX: null, smoothedY: null, isGrabbing: false, isZooming: false, grabStartX: null, grabStartY: null, initialPinchDist: null },
+            'Right': { lastX: null, lastY: null, smoothedX: null, smoothedY: null, isGrabbing: false, isZooming: false, grabStartX: null, grabStartY: null, initialPinchDist: null }
+        };
+        let grabbedImageData = null; // Shared image data for grabbing
+        let zoomImageData = null; // Shared image data for zooming
+        let currentScale = 1.0;
+
+        // MediaPipe Hand connections constant
+        const HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+        // --- SCREEN ARCHITECTURE TRANSITIONS ---
+        startDrawingBtn.addEventListener('click', () => {
+            instructionModal.classList.remove('visible');
+            arenaView.classList.add('active');
+            showAndCollapseGuide();
+            initializeVectorWorkspace();
+        });
+
+        exitArenaBtn.addEventListener('click', () => {
+            arenaView.classList.remove('active');
+            setTimeout(() => {
+                instructionModal.classList.add('visible');
+            }, 50);
+            if(cameraPipeline) {
+                cameraPipeline.close(); // Correctly release the camera device
+                isEngineInitialized = false;
+                systemIndicator.classList.remove('online');
+                systemStatus.textContent = "Terminal Disconnected";
+            }
+        });
+
+        // --- GESTURE GUIDE LOGIC ---
+        let guideCollapseTimeout;
+        function showAndCollapseGuide() {
+            gestureGuideContainer.classList.remove('collapsed');
+            clearTimeout(guideCollapseTimeout); // Clear any existing timeout
+            guideCollapseTimeout = setTimeout(() => {
+                gestureGuideContainer.classList.add('collapsed');
+            }, 3000); // Collapse after 3 seconds
+        }
+
+        // On click, show the guide for 3 seconds then collapse
+        gestureGuideContainer.addEventListener('click', () => {
+            showAndCollapseGuide();
+        });
+
+        // --- TOOLTIP LOGIC ---
+        class Tooltip {
+            constructor(element) {
+                this.element = element;
+                this.tooltipText = '';
+                document.querySelectorAll('[data-tooltip]').forEach(el => {
+                    el.addEventListener('mouseenter', this.show.bind(this));
+                    el.addEventListener('mouseleave', this.hide.bind(this));
+                });
+            }
+            show(e) {
+                this.tooltipText = e.currentTarget.getAttribute('data-tooltip');
+                this.element.textContent = this.tooltipText;
+                this.element.style.opacity = '1';
+                
+                const targetRect = e.currentTarget.getBoundingClientRect();
+                const tooltipRect = this.element.getBoundingClientRect();
+                
+                this.element.style.left = `${targetRect.left + (targetRect.width / 2) - (tooltipRect.width / 2)}px`;
+                this.element.style.top = `${targetRect.top - tooltipRect.height - 8}px`;
+                this.element.style.transform = 'translateY(0)';
+            }
+            hide() {
+                this.element.style.opacity = '0';
+                this.element.style.transform = 'translateY(5px)';
+            }
+        }
+        new Tooltip(tooltipElement);
+
+        // --- VECTOR CANVAS SETTINGS ---
+        function configureCanvasScale() {
+            canvasElement.width = window.innerWidth;
+            canvasElement.height = window.innerHeight;
+            landmarkCanvasElement.width = window.innerWidth;
+            landmarkCanvasElement.height = window.innerHeight;
+            sparkleCanvasElement.width = window.innerWidth;
+            sparkleCanvasElement.height = window.innerHeight;
+            applyPenStyle();
+        }
+        
+        function applyPenStyle() {
+            canvasCtx.strokeStyle = activeColor;
+            canvasCtx.lineWidth = activeBrushSize / currentScale; // Adjust brush size based on current zoom
+            canvasCtx.lineCap = 'round';
+            canvasCtx.lineJoin = 'round';
+            // Add a glow effect to the brush
+            canvasCtx.shadowColor = activeColor; // Glow should also be consistent
+            canvasCtx.shadowBlur = 15;
+        }
+        
+        window.addEventListener('resize', configureCanvasScale);
+
+        // --- PALETTE MATRIX CONTROL ---
+        colorSwatches.forEach(swatch => {
+            swatch.addEventListener('click', () => {
+                colorSwatches.forEach(s => s.classList.remove('active'));
+                swatch.classList.add('active');
+                activeColor = swatch.getAttribute('data-color');
+                applyPenStyle();
+            });
+        });
+
+        brushSizeSlider.addEventListener('input', (e) => {
+            activeBrushSize = e.target.value;
+            applyPenStyle();
+        });
+
+        gestureThresholdSlider.addEventListener('input', (e) => {
+            gestureThreshold = parseFloat(e.target.value);
+        });
+
+        smoothingSlider.addEventListener('input', (e) => {
+            smoothingFactor = parseFloat(e.target.value);
+        });
+
+        toggleWebcamBtn.addEventListener('click', () => {
+            const isActive = videoElement.style.display !== 'none';
+            videoElement.style.display = isActive ? 'none' : 'block';
+            toggleWebcamBtn.classList.toggle('active', !isActive);
+        });
+
+        bgColorSwatches.forEach(swatch => {
+            swatch.addEventListener('click', () => {
+                bgColorSwatches.forEach(s => s.classList.remove('active'));
+                swatch.classList.add('active');
+                const newBgColor = swatch.getAttribute('data-color');
+                arenaView.style.backgroundColor = newBgColor;
+                if (newBgColor === '#f8fafc') {
+                    landmarkConnectionColor = 'rgba(0, 0, 0, 0.4)';
+                    landmarkPointColor = 'rgba(0, 0, 0, 0.6)';
+                } else {
+                    landmarkConnectionColor = 'rgba(255, 255, 255, 0.5)';
+                    landmarkPointColor = 'rgba(255, 255, 255, 0.8)';
+                }
+            });
+        });
+
+        resetCanvasBtn.addEventListener('click', () => {
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.setTransform(1, 0, 0, 1, 0, 0); // Reset zoom/pan transform
+            currentScale = 1.0;
+        });
+
+        downloadCanvasBtn.addEventListener('click', () => {
+            // Create a temporary canvas to merge background and drawing
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+
+            tempCanvas.width = canvasElement.width;
+            tempCanvas.height = canvasElement.height;
+
+            // Fill the temporary canvas with the current background color
+            tempCtx.fillStyle = arenaView.style.backgroundColor || '#02040a';
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+
+            // Draw the transparent drawing canvas on top
+            tempCtx.drawImage(canvasElement, 0, 0);
+
+            // Generate the image from the temporary canvas
+            const image = tempCanvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.href = image;
+            link.download = 'KinexArt-Drawing.png';
+            link.click();
+        });
+
+        // --- KINEMATIC ENGINE INITIALIZATION ---
+        function initializeVectorWorkspace() {
+            if (isEngineInitialized) return;
+            isEngineInitialized = true;
+
+            configureCanvasScale();
+            const handTracker = new Hands({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+
+            handTracker.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.7
+            });
+
+            handTracker.onResults(processSpatialTelemetry);
+
+            // Start the camera and hand tracking immediately
+            cameraPipeline = new Camera(videoElement, {
+                onFrame: async () => {
+                    await handTracker.send({ image: videoElement });
+                },
+                width: 1280,
+                height: 720
+            });
+            cameraPipeline.start();
+
+            animateParticles(); // Start the particle animation loop
+        }
+
+        // --- BUBBLE EFFECT FOR FINGER TIP ---
+        function drawBubbleEffect(x, y, color) {
+            // Outer glow ring
+            landmarkCanvasCtx.beginPath();
+            landmarkCanvasCtx.arc(x, y, 20, 0, 2 * Math.PI);
+            landmarkCanvasCtx.strokeStyle = color;
+            landmarkCanvasCtx.lineWidth = 2;
+            landmarkCanvasCtx.globalAlpha = 0.5;
+            landmarkCanvasCtx.stroke();
+
+            // Inner solid dot
+            landmarkCanvasCtx.globalAlpha = 1.0; // Reset alpha for the dot
+            landmarkCanvasCtx.beginPath();
+            landmarkCanvasCtx.arc(x, y, 8, 0, 2 * Math.PI);
+            landmarkCanvasCtx.fillStyle = color;
+            landmarkCanvasCtx.fill();
+        }
+
+        // --- DRAW HAND LANDMARKS & CONNECTIONS ---
+        function drawHandLandmarks(landmarks) {
+            // Draw connections
+            landmarkCanvasCtx.strokeStyle = landmarkConnectionColor;
+            landmarkCanvasCtx.lineWidth = 2;
+            // The global drawConnectors function is not available, so we implement it here.
+            for (const connection of HAND_CONNECTIONS) {
+                const start = landmarks[connection[0]];
+                const end = landmarks[connection[1]];
+                if (start && end) {
+                    landmarkCanvasCtx.beginPath();
+                    landmarkCanvasCtx.moveTo(
+                        (1 - start.x) * landmarkCanvasElement.width,
+                        start.y * landmarkCanvasElement.height
+                    );
+                    landmarkCanvasCtx.lineTo((1 - end.x) * landmarkCanvasElement.width, end.y * landmarkCanvasElement.height);
+                    landmarkCanvasCtx.stroke();
+                }
+            }
+
+            // Draw landmark points
+            for (const landmark of landmarks) {
+                const isIndexTip = landmarks.indexOf(landmark) === 8;
+                const targetX = (1 - landmark.x) * landmarkCanvasElement.width;
+                const targetY = landmark.y * landmarkCanvasElement.height;
+                
+                // Make the index finger tip stand out
+                if (isIndexTip) {
+                    drawBubbleEffect(targetX, targetY, activeColor);
+                } else {
+                    landmarkCanvasCtx.beginPath();
+                    landmarkCanvasCtx.arc(targetX, targetY, 5, 0, 2 * Math.PI);
+                    landmarkCanvasCtx.fillStyle = landmarkPointColor;
+                    landmarkCanvasCtx.shadowColor = landmarkPointColor;
+                    landmarkCanvasCtx.shadowBlur = 5;
+                    landmarkCanvasCtx.fill();
+                    landmarkCanvasCtx.shadowBlur = 0; // Reset shadow
+                }
+            }
+            landmarkCanvasCtx.shadowBlur = 0; // Reset shadow
+        }
+
+        // --- SPARKLE PARTICLE ANIMATION ---
+        function emitParticles(x, y, color) {
+            for (let i = 0; i < 3; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 1.5,
+                    vy: (Math.random() - 0.5) * 1.5,
+                    life: 30, // 30 frames
+                    size: Math.random() * 3 + 1,
+                    color: color
+                });
+            }
+        }
+
+        function animateParticles() {
+            sparkleCtx.clearRect(0, 0, sparkleCanvasElement.width, sparkleCanvasElement.height);
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    sparkleCtx.globalAlpha = p.life / 30;
+                    sparkleCtx.fillStyle = p.color;
+                    sparkleCtx.fillRect(p.x, p.y, p.size, p.size);
+                }
+            }
+            requestAnimationFrame(animateParticles);
+        }
+
+        // --- NEURAL GESTURE ROUTING MAP ---
+        function processSpatialTelemetry(results) {
+            systemIndicator.classList.add('online');
+            systemStatus.textContent = "Tracking Feed Active";
+
+            landmarkCanvasCtx.clearRect(0, 0, landmarkCanvasElement.width, landmarkCanvasElement.height);
+            let activeHands = new Set();
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                // Prioritize grab gesture: if one hand is grabbing, process it first.
+                let isAnyHandGrabbing = Object.values(handStates).some(s => s.isGrabbing);
+                let isAnyHandZooming = Object.values(handStates).some(s => s.isZooming);
+
+                results.multiHandLandmarks.forEach((landmarks, index) => {
+                    const handedness = results.multiHandedness[index].label; // 'Left' or 'Right'
+                    activeHands.add(handedness);
+                    const state = handStates[handedness];
+
+                    drawHandLandmarks(landmarks);
+
+                    const thumbTip = landmarks[4];
+                    const thumbIp = landmarks[3]; // Intermediate joint of thumb
+                    const indexTip = landmarks[8];
+                    const indexDip = landmarks[6];
+                    const middleTip = landmarks[12];
+                    const middleDip = landmarks[10];
+                    const ringTip = landmarks[16];
+                    const ringPip = landmarks[14];
+                    const pinkyTip = landmarks[20];
+                    const pinkyPip = landmarks[18];
+
+                    const targetX = (1 - indexTip.x) * canvasElement.width;
+                    const targetY = indexTip.y * canvasElement.height;
+
+                    if (state.smoothedX === null) {
+                        state.smoothedX = targetX;
+                        state.smoothedY = targetY;
+                    } else {
+                        state.smoothedX = state.smoothedX * smoothingFactor + targetX * (1 - smoothingFactor);
+                        state.smoothedY = state.smoothedY * smoothingFactor + targetY * (1 - smoothingFactor);
+                    }
+
+                    const isIndexExtended = indexTip.y < (indexDip.y - gestureThreshold);
+                    const isMiddleExtended = middleTip.y < (middleDip.y - gestureThreshold);
+                    const isRingExtended = ringTip.y < (ringPip.y - gestureThreshold);
+                    const isPinkyExtended = pinkyTip.y < (pinkyPip.y - gestureThreshold);
+                    const isFist = !isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended;
+
+                    const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+                    const isPinching = pinchDist < 0.07 && !isMiddleExtended && !isRingExtended && !isPinkyExtended;
+
+                    // --- GESTURE LOGIC PER HAND ---
+
+                    // GRAB / MOVE LOGIC (Highest priority after zoom)
+                    if (isFist && !isAnyHandZooming) {
+                        if (!state.isGrabbing && !isAnyHandGrabbing) {
+                            state.isGrabbing = true;
+                            isAnyHandGrabbing = true;
+                            state.grabStartX = state.smoothedX;
+                            state.grabStartY = state.smoothedY;
+                            grabbedImageData = canvasCtx.getImageData(0, 0, canvasElement.width, canvasElement.height);
+                        }
+                        if (state.isGrabbing) {
+                            const deltaX = state.smoothedX - state.grabStartX;
+                            const deltaY = state.smoothedY - state.grabStartY;
+                            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                            canvasCtx.putImageData(grabbedImageData, deltaX, deltaY);
+                        }
+                        state.lastX = null;
+                        state.lastY = null;
+
+                    // ZOOM LOGIC (Second highest priority)
+                    } else if (isPinching && !isAnyHandGrabbing) {
+                        if (!state.isZooming && !isAnyHandZooming) {
+                            state.isZooming = true;
+                            isAnyHandZooming = true;
+                            state.initialPinchDist = pinchDist;
+                            zoomImageData = canvasCtx.getImageData(0, 0, canvasElement.width, canvasElement.height);
+                        }
+                        if (state.isZooming) {
+                            const scaleChange = pinchDist / state.initialPinchDist;
+                            const newScale = currentScale * scaleChange;
+                            
+                            const zoomCenterX = (1 - ((thumbTip.x + indexTip.x) / 2)) * canvasElement.width;
+                            const zoomCenterY = ((thumbTip.y + indexTip.y) / 2) * canvasElement.height;
+
+                            canvasCtx.setTransform(1, 0, 0, 1, 0, 0);
+                            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                            canvasCtx.translate(zoomCenterX, zoomCenterY);
+                            canvasCtx.scale(newScale, newScale);
+                            canvasCtx.translate(-zoomCenterX, -zoomCenterY);
+                            canvasCtx.putImageData(zoomImageData, 0, 0);
+                        }
+
+                    // ERASE LOGIC
+                    } else if (isIndexExtended && isMiddleExtended && !isAnyHandGrabbing && !isAnyHandZooming) {
+                        canvasCtx.globalCompositeOperation = 'destination-out';
+                        // Disable glow for erasing
+                        canvasCtx.shadowBlur = 0;
+
+                        if (state.lastX !== null) {
+                            canvasCtx.beginPath();
+                            canvasCtx.moveTo(state.lastX, state.lastY);
+                            canvasCtx.lineTo(state.smoothedX, state.smoothedY);
+                            canvasCtx.stroke();
+                            emitParticles(state.smoothedX, state.smoothedY, activeColor);
+                        }
+                        state.lastX = state.smoothedX;
+                        state.lastY = state.smoothedY;
+
+                    // DRAW LOGIC
+                    } else if (isIndexExtended && !isMiddleExtended && !isAnyHandGrabbing && !isAnyHandZooming) {
+                        canvasCtx.globalCompositeOperation = 'source-over';
+                        applyPenStyle();
+                        if (state.lastX !== null) {
+                            canvasCtx.beginPath();
+                            canvasCtx.moveTo(state.lastX, state.lastY);
+                            canvasCtx.lineTo(state.smoothedX, state.smoothedY);
+                            canvasCtx.stroke();
+                            emitParticles(state.smoothedX, state.smoothedY, activeColor);
+                        }
+                        state.lastX = state.smoothedX;
+                        state.lastY = state.smoothedY;
+
+                    } else { // Hover or other gestures
+                        if (state.isGrabbing) {
+                            state.isGrabbing = false;
+                            grabbedImageData = null; // Finalize the grab
+                        }
+                        if (state.isZooming) {
+                            // Finalize zoom
+                            const finalImageData = canvasCtx.getImageData(0, 0, canvasElement.width, canvasElement.height);
+                            const finalTransform = canvasCtx.getTransform();
+                            canvasCtx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before drawing final image
+                            canvasCtx.putImageData(finalImageData, 0, 0);
+                            canvasCtx.setTransform(finalTransform); // Re-apply the final transform
+                            currentScale = finalTransform.a; // Update current scale
+                            state.isZooming = false;
+                        }
+                        state.lastX = null;
+                        state.lastY = null;
+                        state.smoothedX = null;
+                        state.smoothedY = null;
+                    }
+                });
+
+            }
+
+            // Reset state for hands that are no longer visible
+            ['Left', 'Right'].forEach(hand => {
+                if (!activeHands.has(hand)) {
+                    const state = handStates[hand];
+                    state.lastX = null;
+                    state.lastY = null;
+                    state.smoothedX = null;
+                    state.smoothedY = null;
+                    if (state.isGrabbing) {
+                        state.isGrabbing = false;
+                        grabbedImageData = null;
+                    }
+                    if (state.isZooming) {
+                        state.isZooming = false;
+                        currentScale = canvasCtx.getTransform().a;
+                    }
+                }
+            });
+        }
+
+        // --- FINISH LOADING TRANSITION ---
+        function finishLoading() {
+            preloader.classList.add('loaded');
+            instructionModal.classList.add('visible');
+        }
+
+        // --- INITIAL PAGE LOAD ---
+        // The preloader animation has a fixed duration. We can use a timeout
+        // to hide it and show the modal.
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                finishLoading();
+            }, 4000); // Match the loading bar animation duration
+        });
+    </script>
+</body>
+</html>
